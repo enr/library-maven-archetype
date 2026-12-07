@@ -42,7 +42,7 @@
     <fileSet encoding="UTF-8">
       <directory>.mvn</directory>
       <includes>
-        <include>*</include>
+        <include>**/*</include>
       </includes>
     </fileSet>
     <fileSet encoding="UTF-8">
@@ -51,6 +51,9 @@
         <include>.gitattributes</include>
         <include>.gitignore</include>
         <include>LICENSE</include>
+        <include>jitpack.yml</include>
+        <include>mvnw</include>
+        <include>mvnw.cmd</include>
       </includes>
     </fileSet>
   </fileSets>

@@ -20,8 +20,8 @@ hash git 2>/dev/null || {
   exit 1
 }
 
-hash mvn 2>/dev/null || {
-  echo 'No Maven executable: aborting release'
+[[ -x ./mvnw ]] || {
+  echo 'No Maven wrapper executable: aborting release'
   exit 1
 }
 
@@ -40,13 +40,25 @@ BASE=$(git merge-base @ "$upstream")
   exit 1
 }
 
+# no 'v' prefix: JitPack publishes artifacts with the tag name as version (tag v1.2.3 -> version v1.2.3)
+tag_prefix=''
 release_suffix=''
-versioned_group_id='[REPLACEME]'
-snapshot_commit_prefix='[skip ci]'
+# groupId and artifactId come from the pom, so this script is the same in every project
+pom_value() {
+  ./mvnw --quiet --batch-mode --non-recursive help:evaluate "-Dexpression=$1" -DforceStdout
+}
+group_id="$(pom_value project.groupId)"
+artifact_id="$(pom_value project.artifactId)"
+[[ -n "$group_id" && -n "$artifact_id" ]] || {
+  echo 'Unable to read groupId and artifactId from the pom: aborting release'
+  exit 1
+}
+snapshot_commit_prefix=''
+# snapshot_commit_prefix='[skip ci]'
 
 [[ -n "$1" ]] || {
   echo 'Missing release version: aborting release'
-  echo "Release version should be in the format 1.2.3 : pom version will be set to 1.2.3${release_suffix} and the tag will be v1.2.3${release_suffix}"
+  echo "Release version should be in the format 1.2.3 : pom version will be set to 1.2.3${release_suffix} and the tag will be ${tag_prefix}1.2.3${release_suffix}"
   exit 1
 }
 release_version="${1}${release_suffix}"
@@ -60,7 +72,7 @@ echo "Release version ${release_version}"
 snapshot_version="${2}-SNAPSHOT"
 echo "Snapshot version ${snapshot_version}"
 
-tag_name="v${release_version}"
+tag_name="${tag_prefix}${release_version}"
 tag_exists=$(git tag -l "${tag_name}")
 [[ -n "$tag_exists" ]] && {
   echo "Tag ${tag_name} exists: aborting release"
@@ -75,33 +87,14 @@ git_dirty=$(git status --porcelain)
   exit 1
 }
 
-maven_config="${prj_home}/.mvn/maven.config"
-
-function cleanup() {
-    echo "Cleanup..."
-    [[ -r "${maven_config}" ]] && rm -r "$maven_config"
-}
-trap cleanup EXIT
-trap cleanup SIGINT
-
-[[ -r "${maven_config}" ]] && {
-  rm "${maven_config}"
-}
-
-[[ -e "$mvn_settings_path" ]] && {
-  echo "
--s
-${prj_home}/.mvn/settings.xml
-" > "${maven_config}"
-}
-
-
-mvn org.codehaus.mojo:versions-maven-plugin:set -DgroupId=${versioned_group_id} '-DartifactId=*' "-DnewVersion=${release_version}"
-mvn org.codehaus.mojo:versions-maven-plugin:commit
+./mvnw org.codehaus.mojo:versions-maven-plugin:set-property -Dproperty=revision "-DnewVersion=${release_version}"
+./mvnw org.codehaus.mojo:versions-maven-plugin:set "-DgroupId=${group_id}" "-DartifactId=${artifact_id}" "-DnewVersion=${release_version}"
+./mvnw org.codehaus.mojo:versions-maven-plugin:commit
 git commit -a -m "release ${release_version}"
 git tag "${tag_name}"
-mvn org.codehaus.mojo:versions-maven-plugin:set -DgroupId=${versioned_group_id} '-DartifactId=*' "-DnewVersion=${snapshot_version}"
-mvn org.codehaus.mojo:versions-maven-plugin:commit
+./mvnw org.codehaus.mojo:versions-maven-plugin:set-property -Dproperty=revision "-DnewVersion=${snapshot_version}"
+./mvnw org.codehaus.mojo:versions-maven-plugin:set "-DgroupId=${group_id}" "-DartifactId=${artifact_id}" "-DnewVersion=${snapshot_version}"
+./mvnw org.codehaus.mojo:versions-maven-plugin:commit
 git commit -a -m "${snapshot_commit_prefix} back to snapshot"
 git push
 git push --tags
