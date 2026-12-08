@@ -50,6 +50,7 @@
       <includes>
         <include>.gitattributes</include>
         <include>.gitignore</include>
+        <include>AGENTS.md</include>
         <include>LICENSE</include>
         <include>jitpack.yml</include>
         <include>mvnw</include>
